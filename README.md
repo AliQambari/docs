@@ -15,7 +15,3 @@ This repository collects my work, notes, guides, and experiments around AI progr
 - `worker.js` — JavaScript worker source for the same Telegram automation project.
 
 New AI-programming documents and experiments can be added to the relevant folder over time.
-
-## Notes
-
-Keep API keys, bot tokens, passwords, and other secrets in environment variables or private configuration. Do not commit them to this repository.
