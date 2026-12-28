@@ -20,6 +20,8 @@ New AI-programming documents and experiments can be added to the relevant folder
 
 These reusable skills collect a user's brand preferences, audience, language, and requested content type before creating content:
 
+The video skills support both short-form videos and educational Instagram carousels. Carousel creation was part of the original skill and remains included in the generalized English and Persian versions.
+
 - `skills/instagram-video-creator/` - English Instagram videos and educational carousels.
 - `skills/instagram-video-creator-fa/` - Persian Instagram videos and educational carousels.
 - `skills/instagram-music-video-creator/` - English music videos, lyric videos, and audio-reactive Reels.
