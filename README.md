@@ -15,3 +15,18 @@ This repository collects my work, notes, guides, and experiments around AI progr
 - `worker.js` — JavaScript worker source for the same Telegram automation project.
 
 New AI-programming documents and experiments can be added to the relevant folder over time.
+
+## Instagram skills
+
+These reusable skills collect a user's brand preferences, audience, language, and requested content type before creating content:
+
+- `skills/instagram-video-creator/` - English Instagram videos and educational carousels.
+- `skills/instagram-video-creator-fa/` - Persian Instagram videos and educational carousels.
+- `skills/instagram-music-video-creator/` - English music videos, lyric videos, and audio-reactive Reels.
+- `skills/instagram-music-video-creator-fa/` - Persian music videos, lyric videos, and audio-reactive Reels.
+
+Packaged `.skill` files are available in `dist/`.
+
+## Notes
+
+Keep API keys, bot tokens, passwords, and other secrets in environment variables or private configuration. Do not commit them to this repository.
