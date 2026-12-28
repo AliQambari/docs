@@ -7,7 +7,6 @@ This repository collects my work, notes, guides, and experiments around AI progr
 ### `ai-agent-engineering/`
 
 - `Zero_to_Mastery_AI_Agent_Engineering_Handbook_Final.pdf` — PDF edition of the AI agent engineering handbook.
-- `Zero_to_Mastery_AI_Agent_Engineering_Handbook_Final.docx` — Editable Word edition of the handbook.
 
 ### `projects/telegram-automation/`
 
