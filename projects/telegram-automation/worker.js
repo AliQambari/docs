@@ -124,14 +124,67 @@ async function resolveMedia(env, item) {
   throw new Error("Give media_id, or url together with type");
 }
 
+// ---------- Markdown -> Telegram HTML ----------
+// Supports: ```lang code blocks```, `inline code`, **bold**.
+// Everything else is escaped, so <, > and & in text or code never break parsing.
+const escapeHtml = (s) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function formatInline(s) {
+  return s
+    .split(/(`[^`\n]+`)/) // odd indexes = inline code
+    .map((seg, i) =>
+      i % 2
+        ? `<code>${escapeHtml(seg.slice(1, -1))}</code>`
+        : escapeHtml(seg).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+    )
+    .join("");
+}
+
+function mdToTelegramHtml(text) {
+  const out = [];
+  let last = 0;
+  const fence = /```(?:([\w+-]+)\n|\n?)([\s\S]*?)```/g;
+  let m;
+
+  while ((m = fence.exec(text)) !== null) {
+    out.push(formatInline(text.slice(last, m.index)));
+    const cls = m[1] ? ` class="language-${m[1]}"` : "";
+    out.push(`<pre><code${cls}>${escapeHtml(m[2].replace(/\s+$/, ""))}</code></pre>`);
+    last = fence.lastIndex;
+  }
+  out.push(formatInline(text.slice(last)));
+
+  // Telegram already puts spacing around <pre>; avoid doubled blank lines
+  return out
+    .join("")
+    .replace(/\n{2,}<pre>/g, "\n<pre>")
+    .replace(/<\/pre>\n{2,}/g, "</pre>\n");
+}
+
+const PARSE_ERROR = /can't parse entities|unsupported start tag|can't find end/i;
+
 const POSTERS = {
   async send_text(env, a) {
-    if (!a.text) throw new Error("text is required");
-    const r = await tg(env, "sendMessage", {
-      chat_id: target(env, a.chat_id),
-      text: a.text,
-    });
-    return { message_id: r.message_id };
+    if (typeof a.text !== "string" || !a.text.trim()) throw new Error("text is required");
+
+    const chat_id = target(env, a.chat_id);
+    const link_preview_options = { is_disabled: true };
+
+    try {
+      const r = await tg(env, "sendMessage", {
+        chat_id,
+        text: mdToTelegramHtml(a.text),
+        parse_mode: "HTML",
+        link_preview_options,
+      });
+      return { message_id: r.message_id };
+    } catch (e) {
+      // Fallback: if Telegram rejects the HTML, send the raw text instead of losing the post
+      if (!PARSE_ERROR.test(String(e.message))) throw e;
+      const r = await tg(env, "sendMessage", { chat_id, text: a.text, link_preview_options });
+      return { message_id: r.message_id, fallback: "plain" };
+    }
   },
   async send_media(env, a) {
     const m = await resolveMedia(env, a);
@@ -348,6 +401,39 @@ const HANDLERS = {
     return {bytes,format,published:false};
   },
   ...POSTERS,
+  async edit_text(env, a) {
+    if (!a.message_id || typeof a.text !== "string" || !a.text.trim())
+      throw new Error("message_id and text are required");
+    const chat_id = target(env, a.chat_id);
+    const link_preview_options = { is_disabled: true };
+    try {
+      await tg(env, "editMessageText", {
+        chat_id,
+        message_id: a.message_id,
+        text: mdToTelegramHtml(a.text),
+        parse_mode: "HTML",
+        link_preview_options,
+      });
+      return { edited: a.message_id };
+    } catch (e) {
+      if (!PARSE_ERROR.test(String(e.message))) throw e;
+      await tg(env, "editMessageText", {
+        chat_id,
+        message_id: a.message_id,
+        text: a.text,
+        link_preview_options,
+      });
+      return { edited: a.message_id, fallback: "plain" };
+    }
+  },
+  async delete_message(env, a) {
+    if (!a.message_id) throw new Error("message_id is required");
+    await tg(env, "deleteMessage", {
+      chat_id: target(env, a.chat_id),
+      message_id: a.message_id,
+    });
+    return { deleted: a.message_id };
+  },
   upload_file: uploadFile,
   async list_media(env, a) {
     const limit = Math.min(Math.max(Number(a.limit) || 20, 1), 100);
@@ -406,7 +492,24 @@ const TOOLS = [
     },required:["file"],additionalProperties:false},
     _meta:{"openai/fileParams":["file"]}
   },
-  tool("send_text", "Publish a text post", { text: str("Post text, max 4096 chars"), chat_id }, ["text"]),
+  tool(
+    "send_text",
+    "Publish a text post. Supports Markdown: ```lang code blocks```, `inline code` and **bold**. Max 4096 chars",
+    { text: str("Post text, max 4096 chars"), chat_id },
+    ["text"]
+  ),
+  tool(
+    "edit_text",
+    "Edit a text post this bot published. Supports the same Markdown as send_text",
+    { message_id: { type: "integer" }, text: str("New text, max 4096 chars"), chat_id },
+    ["message_id", "text"]
+  ),
+  tool(
+    "delete_message",
+    "Delete a message this bot published",
+    { message_id: { type: "integer" }, chat_id },
+    ["message_id"]
+  ),
   tool(
     "send_media",
     "Publish one photo, video or file with optional caption",
@@ -462,7 +565,7 @@ async function mcp(env, msg) {
     return ok({
       protocolVersion: msg.params?.protocolVersion || "2025-06-18",
       capabilities: { tools: {} },
-      serverInfo: { name: "telegram-publisher", version: "1.3.0" },
+      serverInfo: { name: "telegram-publisher", version: "1.5.0" },
     });
   }
   if (msg.method === "ping") return ok({});
