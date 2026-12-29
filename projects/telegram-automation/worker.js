@@ -130,16 +130,31 @@ async function resolveMedia(env, item) {
 const escapeHtml = (s) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-function formatInline(s) {
-  return s
+// Bidi fix for mixed Persian/English text:
+// - RLM at the start of every line containing RTL text forces an RTL paragraph
+// - each Latin run (and inline code) is wrapped in LRI..PDI so neighbouring
+//   punctuation like ( ) : , resolves against the RTL context, not the English text
+const RLM = "\u200F", LRI = "\u2066", PDI = "\u2069";
+const HAS_RTL = /[\u0590-\u08FF]/;
+const LATIN_RUN = /[A-Za-z0-9](?:[A-Za-z0-9 _.\-+#/@':]*[A-Za-z0-9])?/g;
+
+function formatLine(line) {
+  const rtl = HAS_RTL.test(line);
+  const html = line
     .split(/(`[^`\n]+`)/) // odd indexes = inline code
-    .map((seg, i) =>
-      i % 2
-        ? `<code>${escapeHtml(seg.slice(1, -1))}</code>`
-        : escapeHtml(seg).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
-    )
+    .map((seg, i) => {
+      if (i % 2) {
+        const code = `<code>${escapeHtml(seg.slice(1, -1))}</code>`;
+        return rtl ? LRI + code + PDI : code;
+      }
+      const t = rtl ? seg.replace(LATIN_RUN, (m) => LRI + m + PDI) : seg;
+      return escapeHtml(t).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+    })
     .join("");
+  return rtl ? RLM + html : html;
 }
+
+const formatInline = (s) => s.split("\n").map(formatLine).join("\n");
 
 function mdToTelegramHtml(text) {
   const out = [];
@@ -565,7 +580,7 @@ async function mcp(env, msg) {
     return ok({
       protocolVersion: msg.params?.protocolVersion || "2025-06-18",
       capabilities: { tools: {} },
-      serverInfo: { name: "telegram-publisher", version: "1.5.0" },
+      serverInfo: { name: "telegram-publisher", version: "1.6.0" },
     });
   }
   if (msg.method === "ping") return ok({});
